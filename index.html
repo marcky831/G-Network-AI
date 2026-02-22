@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G-Network AI Assistant</title>
+<style>
+body { font-family:'Segoe UI',sans-serif; margin:0; display:flex; flex-direction:column; height:100vh; background:#f4f6f9; }
+header { background:#1e88e5; color:white; padding:15px; text-align:center; font-weight:bold; font-size:18px; }
+#chat { flex:1; overflow-y:auto; padding:15px; display:flex; flex-direction:column; }
+.message { max-width:80%; padding:10px 14px; margin-bottom:10px; border-radius:15px; font-size:14px; line-height:1.4; }
+.user { background:#1e88e5; color:white; align-self:flex-end; border-bottom-right-radius:5px; }
+.bot { background:white; color:#333; align-self:flex-start; border-bottom-left-radius:5px; box-shadow:0 2px 5px rgba(0,0,0,0.05); }
+.bot.dark { background:#2e2e44; color:#ddd; box-shadow:none; }
+.typing { font-style:italic; color:gray; }
+#inputArea { display:flex; padding:10px; background:white; border-top:1px solid #ddd; }
+#inputArea input { flex:1; padding:10px; border-radius:20px; border:1px solid #ccc; outline:none; }
+#inputArea button { margin-left:8px; padding:10px 15px; border-radius:20px; border:none; background:#1e88e5; color:white; cursor:pointer; }
+#controls { display:flex; justify-content:space-between; padding:5px 10px; background:#eee; border-top:1px solid #ddd; }
+#controls button { padding:6px 12px; font-size:12px; border-radius:12px; }
+</style>
+</head>
+<body>
+<header>G-Network AI Assistant</header>
+<div id="chat"></div>
+<div id="inputArea">
+  <input type="text" id="userInput" placeholder="Ask about this app...">
+  <button onclick="sendMessage()">Send</button>
+</div>
+<div id="controls">
+  <button onclick="clearChat()">Clear Chat</button>
+  <button onclick="toggleDark()">Toggle Dark Mode</button>
+</div>
+
+<script>
+const API_KEY = "AIzaSyCl0LWAY73sPNatmHhqXuNMF6VGD-aKzKc";
+const chatDiv = document.getElementById("chat");
+let conversationContext = [];
+
+window.onload = function(){
+  const saved = localStorage.getItem("chatHistory");
+  if(saved) chatDiv.innerHTML = saved;
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+};
+
+function saveHistory(){ localStorage.setItem("chatHistory", chatDiv.innerHTML); }
+function scrollBottom(){ chatDiv.scrollTop = chatDiv.scrollHeight; }
+
+function addMessage(text, className){
+  const msg = document.createElement("div");
+  msg.className = className + (document.body.classList.contains("dark") && className=="bot"?" dark":"");
+  msg.innerText = text;
+  msg.style.maxWidth="80%";
+  msg.style.padding="10px 14px";
+  msg.style.marginBottom="10px";
+  msg.style.borderRadius="15px";
+  if(className=="user"){ msg.style.background="#1e88e5"; msg.style.color="white"; msg.style.alignSelf="flex-end"; }
+  else{ msg.style.background="white"; msg.style.color="#333"; msg.style.alignSelf="flex-start"; msg.style.boxShadow="0 2px 5px rgba(0,0,0,0.05)"; }
+  chatDiv.appendChild(msg);
+  scrollBottom();
+  saveHistory();
+}
+
+function showTyping(){
+  const typing = document.createElement("div");
+  typing.id="typing"; typing.className="bot"; typing.innerText="AI is typing"; typing.style.fontStyle="italic"; typing.style.color="gray";
+  chatDiv.appendChild(typing);
+  animateTyping();
+  scrollBottom();
+}
+
+let typingInterval;
+function animateTyping(){
+  const typing = document.getElementById("typing");
+  if(!typing) return;
+  let dots=0; clearInterval(typingInterval);
+  typingInterval = setInterval(()=>{ dots=(dots+1)%4; typing.innerText="AI is typing"+ ".".repeat(dots); },500);
+}
+
+function removeTyping(){ clearInterval(typingInterval); const t=document.getElementById("typing"); if(t) t.remove(); }
+
+async function sendMessage(){
+  const input=document.getElementById("userInput");
+  const message=input.value.trim(); if(!message) return;
+  addMessage(message,"user");
+  conversationContext.push({role:"user",content:message});
+  input.value="";
+  showTyping();
+
+  try{
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key="+API_KEY,
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          contents:[{parts:[{text:`You are an AI assistant for this app. ONLY answer questions about this app, its features, and usage. If unrelated, say: "I can only answer questions about this app." Memory: ${conversationContext.map(c=>c.role+": "+c.content).join("\n")} Question: ${message}` }]}]
+      })
+    });
+    const data = await response.json();
+    removeTyping();
+    const aiReply = data.candidates[0].content.parts[0].text;
+    addMessage(aiReply,"bot");
+    conversationContext.push({role:"bot",content:aiReply});
+  }catch(err){
+    removeTyping();
+    addMessage("Error connecting to AI.","bot");
+  }
+}
+
+function clearChat(){ chatDiv.innerHTML=""; conversationContext=[]; localStorage.removeItem("chatHistory"); }
+function toggleDark(){ document.body.classList.toggle("dark"); document.querySelectorAll(".bot").forEach(b=>b.classList.toggle("dark")); }
+</script>
+</body>
+</html>
